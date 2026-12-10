@@ -12,7 +12,10 @@ function isGoCamReferer(req: { headers: { referer?: string } }) {
 }
 
 // https://vite.dev/config/
+const appBase = process.env.VITE_BASE_PATH || '/'
+
 export default defineConfig({
+  base: appBase.endsWith('/') ? appBase : `${appBase}/`,
   plugins: [react()],
   server: {
     host: '0.0.0.0',

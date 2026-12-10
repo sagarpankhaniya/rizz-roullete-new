@@ -23,6 +23,7 @@ import { GenderVerificationService } from '../gender-verification/gender-verific
 import { AgeVerificationService } from '../age-verification/age-verification.service';
 import { CoinsService } from '../coins/coins.service';
 import { CreatorsService } from '../creators/creators.service';
+import { normalizeCountryToken } from '../matchmaking/country.util';
 import { ChatArchiveService } from '../chat/chat-archive.service';
 import { TranslationService } from '../translation/translation.service';
 import {
@@ -259,10 +260,25 @@ export class MatchingGateway
       if (targetCreatorUserId) {
         const resolved =
           await this.creatorsService.resolveCreatorUserId(targetCreatorUserId);
-        if (resolved) {
-          targetCreatorUserId = resolved;
+        if (!resolved) {
+          client.emit(SOCKET_EVENTS.ERROR, {
+            message:
+              'This creator is not available for a direct call right now. Try again from the deck.',
+          });
+          return {
+            status: 'error' as const,
+            message: 'Creator not available for direct call',
+          };
         }
+        targetCreatorUserId = resolved;
       }
+
+      const profileCountry =
+        normalizeCountryToken(dbUser.country) ||
+        normalizeCountryToken(dbUser.matchCountry) ||
+        undefined;
+      const matchCountryFilter =
+        normalizeCountryToken(dbUser.matchCountry) || undefined;
 
       const result = await this.matchmaking.enqueueOrMatch({
         socketId: client.id,
@@ -272,8 +288,8 @@ export class MatchingGateway
         isVip,
         userId,
         targetCreatorUserId: targetCreatorUserId || undefined,
-        country: dbUser.country?.trim() || undefined,
-        matchCountry: dbUser.matchCountry?.trim() || undefined,
+        country: profileCountry,
+        matchCountry: matchCountryFilter,
       });
 
       if (result.status === 'waiting') {
@@ -480,7 +496,7 @@ export class MatchingGateway
     }
   }
 
-  /** Ephemeral in-call tip — relay to partner (no payment yet). */
+  /** In-call tip — deducts coins and notifies the partner. */
   @SubscribeMessage(SOCKET_EVENTS.SEND_TIP)
   async onSendTip(
     @ConnectedSocket() client: Socket,
@@ -541,6 +557,7 @@ export class MatchingGateway
         creatorReceived: String(spendResult.creatorReceived),
         fromIdentity,
         sentAt: Date.now(),
+        menuItem: menuItem || undefined,
       };
 
       this.server.to(partnerSocketId).emit(SOCKET_EVENTS.TIP_RECEIVED, payload);

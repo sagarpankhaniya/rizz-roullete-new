@@ -212,6 +212,11 @@ export function CallApp({
   const [unbanEmail, setUnbanEmail] = useState<string | null>(null);
   const [showReportModal, setShowReportModal] = useState(false);
   const [fanWaitingMsg, setFanWaitingMsg] = useState<string | null>(null);
+  const [giftToast, setGiftToast] = useState<{
+    amount: string;
+    from: string;
+    label?: string;
+  } | null>(null);
 
   const stopPreview = useCallback(() => {
     const stream = previewStreamRef.current;
@@ -744,20 +749,31 @@ export function CallApp({
       const amount = payload?.amount?.trim();
       if (!amount) return;
       const from = payload.fromIdentity?.trim() || 'Fan';
+      const label = payload.menuItem?.trim();
+      const chatLine = label
+        ? `🎁 ${amount} coins — ${label} (from ${from})`
+        : `💰 ${amount} coins from ${from}`;
       setChatMessages((prev) => [
         ...prev,
         {
           id: `tip-${payload.sentAt ?? Date.now()}`,
-          text: `💰 ${amount} coins from ${from}`,
+          text: chatLine,
           from: 'partner',
         },
       ]);
+      setGiftToast({ amount, from, label });
     };
     socket.on(SOCKET_EVENTS.TIP_RECEIVED, onTipReceived);
     return () => {
       socket.off(SOCKET_EVENTS.TIP_RECEIVED, onTipReceived);
     };
   }, [isVip]);
+
+  useEffect(() => {
+    if (!giftToast) return;
+    const timer = window.setTimeout(() => setGiftToast(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [giftToast]);
 
   useEffect(() => {
     const msg = consumeCreatorFanWaitingMessage();
@@ -2127,6 +2143,34 @@ export function CallApp({
             className="tip-toast-close"
             onClick={() => setFanWaitingMsg(null)}
             aria-label="Dismiss notification"
+          >
+            <X size={16} />
+          </button>
+        </div>
+      )}
+      {giftToast && isVip && (
+        <div className="tip-toast gift-received-toast" role="status" aria-live="polite">
+          <div className="tip-toast-glow" aria-hidden="true" />
+          <div className="tip-toast-icon" aria-hidden="true">
+            🎁
+          </div>
+          <div className="tip-toast-copy">
+            <strong>Gift received</strong>
+            <span>
+              <em>{giftToast.amount}</em> coins from {giftToast.from}
+              {giftToast.label ? (
+                <>
+                  {' '}
+                  · <em>{giftToast.label}</em>
+                </>
+              ) : null}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="tip-toast-close"
+            onClick={() => setGiftToast(null)}
+            aria-label="Dismiss gift notification"
           >
             <X size={16} />
           </button>

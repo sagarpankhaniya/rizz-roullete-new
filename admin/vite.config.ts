@@ -2,9 +2,12 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import svgr from "vite-plugin-svgr";
 
+const adminBase = process.env.VITE_ADMIN_BASE_PATH || "/admin/";
+const normalizedAdminBase = adminBase.endsWith("/") ? adminBase : `${adminBase}/`;
+
 // https://vite.dev/config/
 export default defineConfig({
-  base: "/admin/",
+  base: normalizedAdminBase,
   server: {
     port: 5174,
     proxy: {

@@ -19,7 +19,10 @@ import {
   ownBucket,
   usersAreCompatible,
 } from './compatibility.util';
-import { countriesCompatible } from './country.util';
+import {
+  countriesCompatible,
+  normalizeCountryToken,
+} from './country.util';
 
 export interface ActiveCall {
   /** Unique id for this 1:1 pairing (reports, chat archival) */
@@ -68,6 +71,8 @@ export interface EnqueueInput {
  * ARGV[5]    = number of candidate bucket keys (N)
  * ARGV[6]    = my userId (may be empty)
  * ARGV[7]    = match-block key prefix (full Redis prefix + "matchmaking:block:")
+ * ARGV[8]    = my countryNorm (lowercase ISO / alias token, may be empty)
+ * ARGV[9]    = my matchCountryNorm (partner country filter, may be empty)
  *
  * Returns partner socketId, or false if enqueued.
  *
@@ -84,6 +89,22 @@ local metaPrefix = ARGV[4]
 local candidateCount = tonumber(ARGV[5])
 local myUserId = ARGV[6]
 local blockPrefix = ARGV[7]
+local myCountryNorm = ARGV[8] or ''
+local myMatchNorm = ARGV[9] or ''
+
+local function countries_ok(myMatch, myCountry, theirMatch, theirCountry)
+  if myMatch ~= nil and myMatch ~= '' then
+    if theirCountry == nil or theirCountry == '' or theirCountry ~= myMatch then
+      return false
+    end
+  end
+  if theirMatch ~= nil and theirMatch ~= '' then
+    if myCountry == nil or myCountry == '' or myCountry ~= theirMatch then
+      return false
+    end
+  end
+  return true
+end
 
 local function wants(interested, gender)
   if interested == 'everyone' then
@@ -114,13 +135,17 @@ local function try_bucket(queueKey)
       -- Stale self-entry; do not re-queue here (we enqueue at the end)
     else
       local metaKey = metaPrefix .. partner
-      local meta = redis.call('HMGET', metaKey, 'gender', 'interestedIn', 'userId')
+      local meta = redis.call('HMGET', metaKey, 'gender', 'interestedIn', 'userId', 'countryNorm', 'matchCountryNorm')
       local pGender = meta[1]
       local pInterested = meta[2]
       local pUserId = meta[3]
+      local pCountryNorm = meta[4]
+      local pMatchNorm = meta[5]
       if not pGender or not pInterested then
         redis.call('DEL', metaKey)
       elseif is_blocked(pUserId) then
+        table.insert(skipped, partner)
+      elseif not countries_ok(myMatchNorm, myCountryNorm, pMatchNorm, pCountryNorm) then
         table.insert(skipped, partner)
       elseif wants(myInterested, pGender) and wants(pInterested, myGender) then
         for __, sid in ipairs(skipped) do
@@ -192,6 +217,15 @@ export class MatchmakingService {
   /** Wired from MatchingGateway.afterInit so we can reject zombie Redis partners. */
   setServer(server: Server) {
     this.io = server;
+  }
+
+  private countryRedisFields(country?: string, matchCountry?: string) {
+    return {
+      country: country || '',
+      matchCountry: matchCountry || '',
+      countryNorm: normalizeCountryToken(country) || '',
+      matchCountryNorm: normalizeCountryToken(matchCountry) || '',
+    };
   }
 
   private isSocketConnected(socketId: string): boolean {
@@ -712,9 +746,11 @@ export class MatchmakingService {
       joinedAt,
       isVip: isVip ? '1' : '0',
       userId: userId || '',
-      country: country || '',
-      matchCountry: matchCountry || '',
+      ...this.countryRedisFields(country, matchCountry),
     });
+
+    const countryNorm = normalizeCountryToken(country) || '';
+    const matchCountryNorm = normalizeCountryToken(matchCountry) || '';
 
     const candidateBucketIds = candidateBuckets(prefs);
     const candidateKeys = candidateBucketIds.map((b) =>
@@ -738,6 +774,8 @@ export class MatchmakingService {
         String(candidateKeys.length),
         userId || '',
         blockPrefix,
+        countryNorm,
+        matchCountryNorm,
       )) as string | null;
 
     if (!partnerId) {
@@ -814,7 +852,11 @@ export class MatchmakingService {
         country: country || undefined,
         matchCountry: matchCountry || undefined,
       });
-      return this.enqueueRandomMatch(input);
+      return this.buildWaitingResult(
+        socketId,
+        userId || undefined,
+        'Waiting for someone in your selected country…',
+      );
     }
 
     // Defense in depth — should already be guaranteed by Lua
@@ -961,8 +1003,7 @@ export class MatchmakingService {
       isVip: user.isVip ? '1' : '0',
       userId: user.userId || '',
       targetCreatorUserId: user.targetCreatorUserId || '',
-      country: user.country || '',
-      matchCountry: user.matchCountry || '',
+      ...this.countryRedisFields(user.country, user.matchCountry),
     });
     await client.rpush(queueKey, user.socketId);
     await this.presence.setStatus(user.socketId, 'waiting');

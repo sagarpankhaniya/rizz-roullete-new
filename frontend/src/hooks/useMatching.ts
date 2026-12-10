@@ -230,9 +230,14 @@ export function useMatching(
 
       if (directCreatorCall) {
         const targetCreatorUserId = getCreatorId();
-        if (targetCreatorUserId) {
-          payload.targetCreatorUserId = targetCreatorUserId;
+        if (!targetCreatorUserId) {
+          setPhase('error');
+          setStatusMessage(
+            'Creator room session expired. Go back to the deck and enter again.',
+          );
+          return;
         }
+        payload.targetCreatorUserId = targetCreatorUserId;
       }
 
       // Matched via socket event or ack — HTTP is only a backup for dropped events.

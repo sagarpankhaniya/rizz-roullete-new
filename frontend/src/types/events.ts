@@ -66,6 +66,7 @@ export interface TipReceivedPayload {
   creatorReceived?: string;
   fromIdentity: string;
   sentAt: number;
+  menuItem?: string;
 }
 
 export interface CreatorFanWaitingPayload {

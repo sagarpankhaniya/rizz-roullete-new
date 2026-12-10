@@ -182,8 +182,18 @@ export class UsersService {
     userId: string,
     matchCountry: string | null,
   ): Promise<UserDocument> {
+    const existing = await this.findById(userId);
+    if (!existing) throw new NotFoundException('User not found');
+
+    const patch: { matchCountry: string | null; country?: string } = {
+      matchCountry,
+    };
+    if (matchCountry && !existing.country?.trim()) {
+      patch.country = matchCountry;
+    }
+
     const user = await this.userModel
-      .findByIdAndUpdate(userId, { matchCountry }, { new: true })
+      .findByIdAndUpdate(userId, patch, { new: true })
       .exec();
     if (!user) throw new NotFoundException('User not found');
     return user;

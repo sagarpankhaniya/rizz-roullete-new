@@ -94,6 +94,8 @@ export interface TipReceivedPayload {
   creatorReceived?: string;
   fromIdentity: string;
   sentAt: number;
+  /** Menu / gift label when the fan picked a preset or custom request */
+  menuItem?: string;
 }
 
 export interface CreatorFanWaitingPayload {

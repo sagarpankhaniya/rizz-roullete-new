@@ -8,6 +8,12 @@ const ALIASES: Record<string, string> = {
   'united kingdom': 'gb',
   uae: 'ae',
   'united arab emirates': 'ae',
+  brazil: 'br',
+  colombia: 'co',
+  mexico: 'mx',
+  argentina: 'ar',
+  japan: 'jp',
+  india: 'in',
 };
 
 const NAME_TO_CODE: Record<string, string> = {
