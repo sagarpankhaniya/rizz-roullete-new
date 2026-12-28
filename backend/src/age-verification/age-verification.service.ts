@@ -45,6 +45,8 @@ export type AgeVerificationStatus = {
   ageVerified: boolean;
   isBanned: boolean;
   banReason: string | null;
+  /** When false, clients skip gender AI + Go.cam flows (local/dev). */
+  cameraVerificationEnforced: boolean;
 };
 
 export type AgeVerificationSession = {
@@ -88,11 +90,11 @@ export class AgeVerificationService {
     this.frontendUrl = (
       config.get<string>('frontendUrl') ?? 'http://localhost:5173'
     ).replace(/\/$/, '');
-    const nodeEnv = config.get<string>('nodeEnv') ?? 'development';
-    this.required = nodeEnv === 'production';
+    this.required =
+      config.get<boolean>('verification.enforceCameraVerification') ?? false;
     if (!this.required) {
       this.logger.warn(
-        `Age verification disabled (NODE_ENV=${nodeEnv}). Set NODE_ENV=production to enforce.`,
+        'Age verification disabled (ENFORCE_CAMERA_VERIFICATION=false or non-production NODE_ENV).',
       );
     }
   }
@@ -106,6 +108,7 @@ export class AgeVerificationService {
       ageVerified: this.required ? Boolean(user.ageVerified) : true,
       isBanned: Boolean(user.isBanned),
       banReason: user.banReason ?? null,
+      cameraVerificationEnforced: this.required,
     };
   }
 

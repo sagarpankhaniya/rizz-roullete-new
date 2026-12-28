@@ -914,6 +914,11 @@ h1 {
     rgba(8, 2, 10, 0.78);
 }
 
+/* Above match tip sheet / portal (z-index 10050) */
+.flow-backdrop-coins {
+  z-index: 10100;
+}
+
 .flow-panel-solid {
   background: linear-gradient(
     160deg,
@@ -1554,7 +1559,104 @@ h1 {
   bottom: calc(168px + env(safe-area-inset-bottom, 0px));
 }
 
+/* Match roulette desktop: centered modal (portal → body, opened from Coins) */
 @media (min-width: 769px) {
+  .coin-module--match {
+    position: fixed;
+    inset: 0;
+    z-index: 10050;
+    pointer-events: none;
+    color: #f2f2f6;
+  }
+
+  .coin-module--match.coin-module--sheet-open {
+    pointer-events: auto;
+  }
+
+  .coin-module--match .coin-sheet-backdrop {
+    background: rgba(0, 0, 0, 0.72);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+
+  .coin-module--match .coin-match-sheet {
+    display: none;
+    flex-direction: column;
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    z-index: 3;
+    width: min(480px, calc(100vw - 48px));
+    min-height: 320px;
+    max-height: min(620px, calc(100vh - 64px));
+    padding: 24px 22px 22px;
+    background: #14121a;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 22px;
+    box-shadow:
+      0 32px 100px rgba(0, 0, 0, 0.85),
+      0 0 0 1px rgba(255, 45, 122, 0.2),
+      0 0 48px rgba(255, 27, 107, 0.15);
+    transform: translate(-50%, -50%);
+    pointer-events: auto;
+    overflow-y: auto;
+    box-sizing: border-box;
+  }
+
+  .coin-module--match .coin-match-sheet.open {
+    display: flex;
+  }
+
+  .coin-module--match .coin-panel-close {
+    display: grid;
+    place-items: center;
+    color: #fff;
+  }
+
+  .coin-module--match .coin-panel-title {
+    display: block;
+  }
+
+  .coin-module--match .coin-sheet-grab {
+    display: none;
+  }
+
+  .coin-module--match .coin-match-sheet .top-bar {
+    display: flex;
+    justify-content: center;
+  }
+
+  .coin-module--match .tip-drawer {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    z-index: 10060;
+    width: min(480px, calc(100vw - 48px));
+    max-height: min(560px, calc(100vh - 64px));
+    transform: translate(-50%, -50%);
+    border-radius: 22px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+  }
+
+  .coin-module--match .tip-feed {
+    position: fixed;
+    left: 50%;
+    top: auto;
+    bottom: 32px;
+    transform: translateX(calc(-50% - 200px));
+    z-index: 10051;
+    pointer-events: none;
+  }
+
+  .coin-module--match .intensity-meter {
+    position: fixed;
+    right: 50%;
+    top: auto;
+    bottom: 32px;
+    transform: translateX(200px);
+    z-index: 10051;
+  }
+
   .creator-room .coin-module .bottom-dock {
     bottom: 8px;
     padding-bottom: 12px;
@@ -1567,6 +1669,11 @@ h1 {
   .creator-room .self-video video {
     object-position: center top;
   }
+
+  .bottom-controls .tip-control.active {
+    background: linear-gradient(135deg, rgba(255, 45, 122, 0.35), rgba(255, 197, 61, 0.22));
+    box-shadow: 0 0 16px rgba(255, 45, 122, 0.25);
+  }
 }
 
 @media (max-width: 768px) {
@@ -1575,6 +1682,115 @@ h1 {
     left: 12px;
     max-width: calc(100% - 24px - clamp(150px, 42vw, 190px));
   }
+
+  /* Match roulette mobile: bottom sheet (Coins button) */
+  .coin-module--match {
+    --live-bottom-controls-h: calc(78px + env(safe-area-inset-bottom, 0px));
+    position: fixed;
+    inset: 0;
+    z-index: 10050;
+    pointer-events: none;
+    color: #f2f2f6;
+  }
+
+  .coin-module--match.coin-module--sheet-open {
+    pointer-events: auto;
+  }
+
+  .coin-module--match .coin-sheet-backdrop {
+    z-index: 1;
+  }
+
+  .coin-module--match .coin-panel-close {
+    display: none;
+  }
+
+  .coin-module--match .coin-panel-title {
+    font-size: 22px;
+    margin-bottom: 10px;
+  }
+
+  .coin-module--match .coin-match-sheet {
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: var(--live-bottom-controls-h);
+    z-index: 2;
+    max-height: min(
+      70vh,
+      calc(100dvh - var(--live-bottom-controls-h) - 12px)
+    );
+    padding: 8px 14px 16px;
+    background: rgba(11, 11, 15, 0.98);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-bottom: none;
+    border-radius: 18px 18px 0 0;
+    box-shadow:
+      0 -8px 32px rgba(0, 0, 0, 0.55),
+      0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+    transform: translateY(100%);
+    transition: transform 280ms cubic-bezier(0.32, 0.72, 0, 1);
+    pointer-events: auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    box-sizing: border-box;
+  }
+
+  .coin-module--match .coin-match-sheet.open {
+    transform: translateY(0);
+  }
+
+  .coin-module--match .coin-match-sheet .top-bar {
+    position: relative;
+    top: auto;
+    right: auto;
+    padding: 0 0 10px;
+    display: flex;
+    justify-content: center;
+  }
+
+  .coin-module--match .coin-match-sheet .bottom-dock {
+    position: relative;
+    bottom: auto;
+    left: auto;
+    right: auto;
+    padding: 0 0 4px;
+    background: none;
+  }
+
+  .coin-module--match .coin-match-sheet .send-row {
+    padding-bottom: 2px;
+  }
+
+  .coin-module--match .tip-drawer {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: var(--live-bottom-controls-h);
+    z-index: 50;
+    max-height: min(78vh, calc(100dvh - var(--live-bottom-controls-h) - 8px));
+    border-radius: 18px 18px 0 0;
+  }
+
+  .coin-module--match .tip-feed {
+    position: fixed;
+    left: 12px;
+    bottom: calc(var(--live-bottom-controls-h) + min(70vh, 420px) + 12px);
+    z-index: 3;
+    pointer-events: none;
+  }
+
+  .live-room:not(.creator-room) .bottom-controls.has-coin-control {
+    grid-template-columns: repeat(6, 1fr);
+  }
+
+  .live-room:not(.creator-room).coins-sheet-open .bottom-controls {
+    z-index: 40;
+  }
+
   .mt-146 {
     margin-top: 0;
   }
@@ -3519,6 +3735,7 @@ h1 {
   }
 
   .live-room {
+    --live-bottom-controls-h: calc(78px + env(safe-area-inset-bottom, 0px));
     display: block;
     position: fixed;
     inset: 0;

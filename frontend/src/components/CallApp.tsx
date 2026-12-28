@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import {
   Camera,
+  Coins,
   Flag,
   Globe,
   Heart,
@@ -96,7 +97,7 @@ interface CallAppProps {
   mode?: RoomMode;
   username?: string;
   onLogout?: () => void;
-  /** Paid creator room — same call UI, no skip/tag, shows coin module */
+  /** Paid creator room — same call UI, no skip/tag */
   variant?: 'match' | 'creator';
   creatorName?: string;
   onLeaveRoom?: () => void;
@@ -144,6 +145,8 @@ export function CallApp({
   const filterPillsRef = useRef<HTMLDivElement | null>(null);
   const autoStartedRef = useRef(false);
   const verificationRunningRef = useRef(false);
+  /** Synced from /api/age-verification/status — skip gender AI + in-call rechecks in dev. */
+  const cameraVerificationEnforcedRef = useRef(true);
   const rematchingRef = useRef(false);
   const searchStartedAtRef = useRef<number | null>(null);
 
@@ -200,6 +203,7 @@ export function CallApp({
   const [countrySearch, setCountrySearch] = useState('');
   const [countryUpdating, setCountryUpdating] = useState(false);
   const [showCoinsDrawer, setShowCoinsDrawer] = useState(false);
+  const [showCoinSheet, setShowCoinSheet] = useState(false);
   const [tags, setTags] = useState<string[]>([]);
   const [tagInput, setTagInput] = useState('');
   const [genderCheck, setGenderCheck] = useState<{
@@ -384,6 +388,22 @@ export function CallApp({
       const ageStatus = await fetchAgeStatus();
       if (ageStatus.isBanned) {
         markBanned();
+        return;
+      }
+
+      const verificationEnforced =
+        ageStatus.cameraVerificationEnforced !== false;
+      cameraVerificationEnforcedRef.current = verificationEnforced;
+
+      if (!verificationEnforced) {
+        setGenderCheck({
+          status: 'verified',
+          message: isCreatorRoom
+            ? `Joining ${creatorName}'s room…`
+            : 'Ready to match (verification skipped in development).',
+        });
+        searchStartedAtRef.current = Date.now();
+        startCall();
         return;
       }
 
@@ -576,6 +596,7 @@ export function CallApp({
   useEffect(() => {
     if (genderCheck.status !== 'verified') return;
     if (!isConnected) return;
+    if (!cameraVerificationEnforcedRef.current) return;
 
     let cancelled = false;
     let inFlight = false;
@@ -743,7 +764,6 @@ export function CallApp({
   }, [genderCheck.status, isVip, phase, startCall]);
 
   useEffect(() => {
-    if (!isVip) return;
     const socket = getSocket();
     const onTipReceived = (payload: TipReceivedPayload) => {
       const amount = payload?.amount?.trim();
@@ -767,7 +787,7 @@ export function CallApp({
     return () => {
       socket.off(SOCKET_EVENTS.TIP_RECEIVED, onTipReceived);
     };
-  }, [isVip]);
+  }, []);
 
   useEffect(() => {
     if (!giftToast) return;
@@ -1366,9 +1386,15 @@ export function CallApp({
     c.name.toLowerCase().includes(countrySearch.toLowerCase()),
   );
 
+  const showCoinControl = !isCreatorRoom && isConnected;
+
+  useEffect(() => {
+    if (!isConnected) setShowCoinSheet(false);
+  }, [isConnected]);
+
   return (
     <div
-      className={`live-room ${mode}${isCreatorRoom ? ' creator-room' : ''}${isConnected ? ' is-connected' : ''}${showChat ? ' chat-open' : ''}`}
+      className={`live-room ${mode}${isCreatorRoom ? ' creator-room' : ''}${isConnected ? ' is-connected' : ''}${showChat ? ' chat-open' : ''}${showCoinSheet ? ' coins-sheet-open' : ''}`}
     >
       <header className="live-header">
         <div className="live-header-brand">
@@ -1568,13 +1594,14 @@ export function CallApp({
             <span className="video-label vip-badge partner-vip-badge">VIP</span>
           )}
 
-          {(isCreatorRoom || Boolean(match?.partnerIsVip)) && (
+          {isCreatorRoom ? (
             <CoinModule
               partnerIdentity={match?.partnerIdentity ?? creatorName}
               tipsEnabled={isConnected && Boolean(match?.partnerUserId)}
               onDrawerChange={setShowCoinsDrawer}
+              layout="overlay"
             />
-          )}
+          ) : null}
 
           {!isCreatorRoom && (
           <div className="filter-pills desktop-filter-pills" ref={filterPillsRef}>
@@ -1788,7 +1815,21 @@ export function CallApp({
         </section>
       </main>
 
-      <nav className="bottom-controls" aria-label="Matching controls">
+      {showCoinControl && (
+        <CoinModule
+          partnerIdentity={match?.partnerIdentity ?? 'Partner'}
+          tipsEnabled={Boolean(match?.partnerUserId)}
+          onDrawerChange={setShowCoinsDrawer}
+          layout="match"
+          sheetOpen={showCoinSheet}
+          onSheetOpenChange={setShowCoinSheet}
+        />
+      )}
+
+      <nav
+        className={`bottom-controls${showCoinControl ? ' has-coin-control' : ''}`}
+        aria-label="Matching controls"
+      >
         <button
           type="button"
           className={`bottom-control-item chat-control${showChat ? ' active' : ''}`}
@@ -1804,6 +1845,24 @@ export function CallApp({
           </span>
           <span className="control-label">Chat</span>
         </button>
+        {showCoinControl && (
+          <button
+            type="button"
+            className={`bottom-control-item tip-control${showCoinSheet ? ' active' : ''}`}
+            onClick={() => {
+              setShowCoinSheet((open) => {
+                const next = !open;
+                if (next) setShowChat(false);
+                return next;
+              });
+            }}
+            aria-pressed={showCoinSheet}
+            aria-label={showCoinSheet ? 'Close tips' : 'Send tips'}
+          >
+            <Coins size={22} />
+            <span className="control-label">Coins</span>
+          </button>
+        )}
         <button
           type="button"
           className={`bottom-control-item${maskOn ? ' vr-active' : ''}`}
@@ -2148,7 +2207,7 @@ export function CallApp({
           </button>
         </div>
       )}
-      {giftToast && isVip && (
+      {giftToast && (
         <div className="tip-toast gift-received-toast" role="status" aria-live="polite">
           <div className="tip-toast-glow" aria-hidden="true" />
           <div className="tip-toast-icon" aria-hidden="true">

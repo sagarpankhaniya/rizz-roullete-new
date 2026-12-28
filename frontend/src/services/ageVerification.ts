@@ -5,6 +5,8 @@ export type AgeVerificationStatus = {
   ageVerified: boolean;
   isBanned: boolean;
   banReason: string | null;
+  /** When false, skip gender AI + Go.cam (local/dev backend). */
+  cameraVerificationEnforced?: boolean;
 };
 
 export type AgeVerificationSession = {

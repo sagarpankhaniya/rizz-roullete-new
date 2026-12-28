@@ -67,7 +67,10 @@ export function CoinPurchaseModal({ onClose, onSuccess }: CoinPurchaseModalProps
   };
 
   return createPortal(
-    <section className="flow-backdrop flow-backdrop-solid rizz-page moderated" aria-hidden="false">
+    <section
+      className="flow-backdrop flow-backdrop-solid flow-backdrop-coins rizz-page moderated"
+      aria-hidden="false"
+    >
       <div className="flow-panel flow-panel-solid" role="dialog" aria-modal="true" style={{ maxWidth: 480 }}>
         <div className="flow-top">
           <span>Buy A Boost!</span>

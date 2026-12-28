@@ -35,6 +35,7 @@ export class GenderVerificationService {
   private readonly logger = new Logger(GenderVerificationService.name);
   private readonly aiServiceUrl: string;
   private readonly confidenceThreshold: number;
+  private readonly required: boolean;
 
   constructor(
     config: ConfigService,
@@ -46,11 +47,18 @@ export class GenderVerificationService {
     ).replace(/\/$/, '');
     this.confidenceThreshold =
       config.get<number>('aiService.genderConfidenceThreshold') ?? 0.6;
+    this.required =
+      config.get<boolean>('verification.enforceCameraVerification') ?? false;
+    if (!this.required) {
+      this.logger.warn(
+        'Gender verification disabled (ENFORCE_CAMERA_VERIFICATION=false or non-production NODE_ENV).',
+      );
+    }
   }
 
   async verify(
     userId: string,
-    image: string,
+    _image: string,
   ): Promise<GenderVerificationResult> {
     const user = await this.usersService.findById(userId);
     if (!user) {
@@ -68,12 +76,23 @@ export class GenderVerificationService {
       );
     }
 
+    if (!this.required) {
+      return {
+        faceDetected: true,
+        expectedGender: user.gender,
+        matchesProfile: true,
+        confidenceAccepted: true,
+        verificationPassed: true,
+        accountBanned: false,
+      };
+    }
+
     let response: Response;
     try {
       response = await fetch(`${this.aiServiceUrl}/verify-gender`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ image }),
+        body: JSON.stringify({ image: _image }),
         signal: AbortSignal.timeout(20_000),
       });
     } catch (error) {
@@ -138,6 +157,9 @@ export class GenderVerificationService {
   }
 
   async isVerified(userId: string): Promise<boolean> {
+    if (!this.required) {
+      return true;
+    }
     const value = await this.redis
       .getClient()
       .get(this.redis.key(`gender-verification:verified:${userId}`));

@@ -2,6 +2,28 @@
  * Central configuration factory — all runtime settings come from env vars.
  * Bound via ConfigModule.forRoot({ load: [configuration] }).
  */
+
+function parseBooleanEnv(
+  raw: string | undefined,
+): boolean | undefined {
+  if (raw === undefined || raw.trim() === '') return undefined;
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === 'true' || normalized === '1' || normalized === 'yes') {
+    return true;
+  }
+  if (normalized === 'false' || normalized === '0' || normalized === 'no') {
+    return false;
+  }
+  return undefined;
+}
+
+/** Gender AI + Go.cam age gate; default on only when NODE_ENV=production. */
+function enforceCameraVerification(): boolean {
+  const explicit = parseBooleanEnv(process.env.ENFORCE_CAMERA_VERIFICATION);
+  if (explicit !== undefined) return explicit;
+  return (process.env.NODE_ENV ?? 'development') === 'production';
+}
+
 export default () => {
   const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim();
   if (!googleClientId) {
@@ -15,8 +37,10 @@ export default () => {
 
   return {
   port: parseInt(process.env.PORT ?? '3001', 10),
-  /** development | production | test — age verification is skipped outside production */
   nodeEnv: process.env.NODE_ENV ?? 'development',
+  verification: {
+    enforceCameraVerification: enforceCameraVerification(),
+  },
   corsOrigin:
     process.env.CORS_ORIGIN ??
     'http://localhost:5173,http://localhost:5174',

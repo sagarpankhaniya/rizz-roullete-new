@@ -150,14 +150,14 @@ export class CoinsService {
     let platformAmount = amount;
     let counterpartyName: string | null = null;
     if (creatorId) {
-      const creator = await this.userModel.findById(creatorId);
-      if (creator && creator.isVip && !creator.isBanned) {
+      const recipient = await this.userModel.findById(creatorId);
+      if (recipient && !recipient.isBanned) {
         creatorReceived = Math.floor(amount * CREATOR_TIP_SHARE);
         platformAmount = amount - creatorReceived;
-        creator.creatorEarnings =
-          (creator.creatorEarnings || 0) + creatorReceived;
-        counterpartyName = creator.firstName;
-        await creator.save();
+        recipient.creatorEarnings =
+          (recipient.creatorEarnings || 0) + creatorReceived;
+        counterpartyName = recipient.firstName;
+        await recipient.save();
       }
     }
 

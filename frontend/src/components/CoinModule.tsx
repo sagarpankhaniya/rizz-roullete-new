@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { getSocket } from '../services/socket';
 import { SOCKET_EVENTS } from '../types/events';
 import { getCoinBalance } from '../services/coins';
@@ -20,12 +21,19 @@ type CoinModuleProps = {
   /** Tips only work during an active call */
   tipsEnabled?: boolean;
   onDrawerChange?: (open: boolean) => void;
+  /** overlay = creator rooms; match = roulette (sheet on mobile, in-video dock on desktop) */
+  layout?: 'overlay' | 'match';
+  sheetOpen?: boolean;
+  onSheetOpenChange?: (open: boolean) => void;
 };
 
 export function CoinModule({
   partnerIdentity,
   tipsEnabled = true,
   onDrawerChange,
+  layout = 'overlay',
+  sheetOpen = false,
+  onSheetOpenChange,
 }: CoinModuleProps) {
   const [balance, setBalance] = useState(0);
   const [charging, setCharging] = useState(false);
@@ -141,9 +149,13 @@ export function CoinModule({
     }
   }, [tipsEnabled]);
 
+  const isMatch = layout === 'match';
+
   useEffect(() => {
-    onDrawerChange?.(showDrawer);
-  }, [showDrawer, onDrawerChange]);
+    onDrawerChange?.(showDrawer || (isMatch && sheetOpen));
+  }, [showDrawer, sheetOpen, isMatch, onDrawerChange]);
+
+  const closeSheet = () => onSheetOpenChange?.(false);
 
   useEffect(() => {
     if (charging) {
@@ -176,14 +188,109 @@ export function CoinModule({
     setIntensity(0);
   };
 
-  return (
-    <div className="coin-module">
-      <div className="top-bar">
-        <div className="wallet">
-          <span className="amt">{balance.toLocaleString()}</span>
-          <button className="topup" onClick={() => setShowPurchase(true)}>GET COINS</button>
-        </div>
+  const showWaitingBanner = !tipsEnabled && !isMatch;
+
+  const walletBar = (
+    <div className="top-bar">
+      <div className="wallet">
+        <span className="amt">{balance.toLocaleString()}</span>
+        <button type="button" className="topup" onClick={() => setShowPurchase(true)}>
+          GET COINS
+        </button>
       </div>
+    </div>
+  );
+
+  const tipDock = (
+    <div
+      className={`bottom-dock${showDrawer ? ' hidden' : ''}${!tipsEnabled ? ' tips-disabled' : ''}`}
+    >
+      <div className="chips">
+        <button type="button" className="chip" disabled={!tipsEnabled} onClick={() => fire(50, 'Hi')}>
+          50 Hi
+        </button>
+        <button type="button" className="chip" disabled={!tipsEnabled} onClick={() => fire(100, 'Nice')}>
+          100 Nice
+        </button>
+        <button type="button" className="chip" disabled={!tipsEnabled} onClick={() => fire(500, 'Spoil')}>
+          500 Spoil
+        </button>
+        <button
+          type="button"
+          className={`chip menu-btn ${showDrawer ? 'open' : ''}`}
+          disabled={!tipsEnabled}
+          onClick={() => tipsEnabled && setShowDrawer(true)}
+        >
+          HER MENU
+        </button>
+      </div>
+      <div className="send-row">
+        <button
+          type="button"
+          className={`hold-btn ${charging ? 'charging' : ''}`}
+          disabled={!tipsEnabled}
+          onPointerDown={startHold}
+          onPointerUp={() => endHold(true)}
+          onPointerLeave={() => endHold(false)}
+          onKeyDown={(e) => (e.key === ' ' || e.key === 'Enter') && startHold(e)}
+          onKeyUp={(e) => (e.key === ' ' || e.key === 'Enter') && endHold(true)}
+        >
+          <span
+            className="fill"
+            style={{
+              transform: `scaleX(${charging ? Math.min(1, amount / Math.min(MAX, balance)) : 0})`,
+            }}
+          />
+          <div className="lbl">
+            <b>{charging ? 'CHARGING...' : 'HOLD TO TIP'}</b>
+            <span>{charging ? 'RELEASE TO SEND' : 'DRAG OFF TO CANCEL'}</span>
+          </div>
+          <div className="val">{amount.toLocaleString()}</div>
+        </button>
+      </div>
+    </div>
+  );
+
+  const root = (
+    <div
+      className={`coin-module coin-module--${layout}${!tipsEnabled ? ' coin-module--tips-off' : ''}${isMatch && sheetOpen ? ' coin-module--sheet-open' : ''}`}
+    >
+      {isMatch && sheetOpen && (
+        <button
+          type="button"
+          className="coin-sheet-backdrop"
+          onClick={closeSheet}
+          aria-label="Close tip panel"
+        />
+      )}
+
+      {isMatch ? (
+        <div
+          className={`coin-match-sheet${sheetOpen ? ' open' : ''}`}
+          aria-hidden={!sheetOpen}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Send tips"
+        >
+          <button
+            type="button"
+            className="coin-panel-close"
+            onClick={closeSheet}
+            aria-label="Close tips"
+          >
+            &times;
+          </button>
+          <h2 className="coin-panel-title">Tip {partnerIdentity}</h2>
+          <div className="coin-sheet-grab" aria-hidden="true" />
+          {walletBar}
+          {tipDock}
+        </div>
+      ) : (
+        <>
+          {walletBar}
+          {tipDock}
+        </>
+      )}
 
       <div className="tip-feed">
         {feed.map((item) => (
@@ -202,51 +309,11 @@ export function CoinModule({
 
       {bigAmt && <div className="big-amt go">{bigAmt}</div>}
 
-      {!tipsEnabled && (
+      {showWaitingBanner && (
         <div className="coin-waiting-banner">
           Waiting for {partnerIdentity} to connect — buy coins now, tips unlock once live.
         </div>
       )}
-
-      <div className={`bottom-dock${showDrawer ? ' hidden' : ''}${!tipsEnabled ? ' tips-disabled' : ''}`}>
-        <div className="chips">
-          <button type="button" className="chip" disabled={!tipsEnabled} onClick={() => fire(50, 'Hi')}>50 Hi</button>
-          <button type="button" className="chip" disabled={!tipsEnabled} onClick={() => fire(100, 'Nice')}>100 Nice</button>
-          <button type="button" className="chip" disabled={!tipsEnabled} onClick={() => fire(500, 'Spoil')}>500 Spoil</button>
-          <button
-            type="button"
-            className={`chip menu-btn ${showDrawer ? 'open' : ''}`}
-            disabled={!tipsEnabled}
-            onClick={() => tipsEnabled && setShowDrawer(true)}
-          >
-            HER MENU
-          </button>
-        </div>
-        <div className="send-row">
-          <button
-            type="button"
-            className={`hold-btn ${charging ? 'charging' : ''}`}
-            disabled={!tipsEnabled}
-            onPointerDown={startHold}
-            onPointerUp={() => endHold(true)}
-            onPointerLeave={() => endHold(false)}
-            onKeyDown={(e) => (e.key === ' ' || e.key === 'Enter') && startHold(e)}
-            onKeyUp={(e) => (e.key === ' ' || e.key === 'Enter') && endHold(true)}
-          >
-            <span
-              className="fill"
-              style={{
-                transform: `scaleX(${charging ? Math.min(1, amount / Math.min(MAX, balance)) : 0})`,
-              }}
-            />
-            <div className="lbl">
-              <b>{charging ? 'CHARGING...' : 'HOLD TO TIP'}</b>
-              <span>{charging ? 'RELEASE TO SEND' : 'DRAG OFF TO CANCEL'}</span>
-            </div>
-            <div className="val">{amount.toLocaleString()}</div>
-          </button>
-        </div>
-      </div>
 
       {showDrawer && (
         <div className="tip-drawer open" role="dialog" aria-label={`${partnerIdentity}'s menu`}>
@@ -317,8 +384,42 @@ export function CoinModule({
       )}
 
       <style>{`
-        .coin-module { position: absolute; inset: 0; pointer-events: none; z-index: 20; color: #F2F2F6; }
-        .coin-module > * { pointer-events: auto; }
+        .coin-module { color: #F2F2F6; }
+        .coin-module--overlay { position: absolute; inset: 0; pointer-events: none; z-index: 20; }
+        .coin-module--overlay > * { pointer-events: auto; }
+        .coin-module--match { pointer-events: none; }
+        .coin-module--match.coin-module--sheet-open { pointer-events: auto; }
+        .coin-module--match > * { pointer-events: auto; }
+
+        .coin-sheet-backdrop {
+          position: fixed; inset: 0; z-index: 1;
+          border: none; padding: 0; margin: 0;
+          background: rgba(4, 4, 8, 0.55);
+          cursor: default;
+        }
+        .coin-panel-close {
+          display: none;
+          position: absolute;
+          top: 10px;
+          right: 10px;
+          z-index: 2;
+          width: 32px;
+          height: 32px;
+          border: none;
+          border-radius: 50%;
+          background: rgba(255,255,255,0.08);
+          color: #c8c8d4;
+          font-size: 22px;
+          line-height: 1;
+          cursor: pointer;
+        }
+        .coin-panel-close:hover { color: #fff; background: rgba(255,255,255,0.14); }
+
+        .coin-sheet-grab {
+          flex-shrink: 0;
+          width: 40px; height: 5px; border-radius: 999px;
+          background: rgba(255,255,255,0.28); margin: 0 auto 14px;
+        }
 
         .coin-waiting-banner {
           position: absolute; left: 16px; right: 16px; bottom: 108px;
@@ -331,7 +432,7 @@ export function CoinModule({
         .bottom-dock.tips-disabled .chip,
         .bottom-dock.tips-disabled .hold-btn { cursor: not-allowed; }
         
-        .top-bar { position: absolute; top: 0; right: 0; padding: 14px 16px; }
+        .top-bar { padding: 14px 16px; }
         .wallet { 
           display: flex; align-items: center; gap: 8px; 
           background: rgba(14,14,18,0.72); backdrop-filter: blur(14px);
@@ -373,7 +474,7 @@ export function CoinModule({
           100% { opacity: 0; transform: translateX(-50%) translateY(-30px) scale(0.9); }
         }
 
-        .bottom-dock { position: absolute; bottom: 0; left: 0; right: 0; padding: 10px 12px 12px; background: linear-gradient(0deg, rgba(8,8,10,0.95), transparent); z-index: 21; }
+        .bottom-dock { padding: 10px 12px 12px; }
         .bottom-dock.hidden { display: none; }
         .chips { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
         .chip { 
@@ -459,7 +560,37 @@ export function CoinModule({
         }
         .menu-custom-send:disabled { opacity: 0.4; cursor: not-allowed; }
         .close-btn { position: absolute; top: 12px; right: 12px; background: none; border: none; color: #8B8B99; font-size: 28px; line-height: 1; cursor: pointer; padding: 4px; }
+
+        .coin-module--overlay .top-bar { position: absolute; top: 0; right: 0; padding: 14px 16px; }
+        .coin-module--overlay .bottom-dock {
+          position: absolute; bottom: 0; left: 0; right: 0; z-index: 21;
+          background: linear-gradient(0deg, rgba(8,8,10,0.95), transparent);
+        }
+        .coin-module--match .top-bar { position: relative; top: auto; right: auto; padding: 0 0 12px; }
+        .coin-module--match .bottom-dock {
+          position: relative; bottom: auto; left: auto; right: auto; z-index: auto;
+          background: none; padding: 0;
+        }
+        .coin-panel-title {
+          margin: 0 36px 14px 0;
+          font-family: 'Bebas Neue', sans-serif;
+          font-size: 26px;
+          font-weight: 400;
+          letter-spacing: 0.04em;
+          color: #fff;
+          line-height: 1.1;
+        }
+        .coin-module--match .wallet .amt { font-size: 24px; }
+        .coin-module--match .chip { font-size: 12px; padding: 8px 14px; }
+        .coin-module--match .hold-btn { height: 48px; }
+        .coin-module--match .hold-btn .lbl b { font-size: 13px; }
+        .coin-module--match .hold-btn .val { font-size: 28px; }
       `}</style>
     </div>
   );
+
+  if (isMatch && typeof document !== 'undefined') {
+    return createPortal(root, document.body);
+  }
+  return root;
 }
