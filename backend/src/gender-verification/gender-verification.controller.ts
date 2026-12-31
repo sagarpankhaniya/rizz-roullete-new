@@ -4,6 +4,7 @@ import {
   type JwtPayload,
 } from '../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { VerifyGenderBatchDto } from './dto/verify-gender-batch.dto';
 import { VerifyGenderDto } from './dto/verify-gender.dto';
 import { GenderVerificationService } from './gender-verification.service';
 
@@ -20,5 +21,13 @@ export class GenderVerificationController {
     @Body() body: VerifyGenderDto,
   ) {
     return this.genderVerification.verify(user.userId, body.image);
+  }
+
+  @Post('batch')
+  verifyBatch(
+    @CurrentUser() user: JwtPayload,
+    @Body() body: VerifyGenderBatchDto,
+  ) {
+    return this.genderVerification.verifyBatch(user.userId, body.images);
   }
 }

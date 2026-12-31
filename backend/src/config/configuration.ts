@@ -93,6 +93,11 @@ export default () => {
     callbackUrl:
       process.env.GO_CAM_CALLBACK_URL ??
       'http://localhost:3001/api/age-verification/callback',
+    /** Comma-separated: `selfie` is fastest; add `scanId` for ID-based checks. */
+    verificationTypes: (process.env.GO_CAM_VERIFICATION_TYPES ?? 'selfie')
+      .split(',')
+      .map((part) => part.trim())
+      .filter((part) => part === 'selfie' || part === 'scanId'),
   },
 
   redis: {

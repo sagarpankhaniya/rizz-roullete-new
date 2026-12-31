@@ -1,5 +1,5 @@
 /** Max width for JPEG frames sent to gender AI (detection does not need 1080p). */
-export const VERIFICATION_CAPTURE_MAX_WIDTH = 480;
+export const VERIFICATION_CAPTURE_MAX_WIDTH = 384;
 
 /**
  * Camera constraints for gender verification. `ideal` alone is ignored on many

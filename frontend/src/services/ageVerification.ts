@@ -64,6 +64,11 @@ const AGE_FLOW_TIMEOUT_MS = 5 * 60 * 1000;
 
 let sdkLoadPromise: Promise<void> | null = null;
 
+/** Call early (e.g. on match page mount) to hide Go.cam SDK download latency. */
+export function preloadAgeVerificationSdk(): Promise<void> {
+  return loadOfficialSdk().catch(() => undefined);
+}
+
 function loadOfficialSdk(): Promise<void> {
   if (window.AvsJsSdk?.V1) {
     return Promise.resolve();
@@ -487,6 +492,7 @@ async function runIframeFlow(iframeUrl: string): Promise<void> {
     window.addEventListener('message', onWindowMessage);
 
     iframe.addEventListener('load', () => {
+      emit(GO_CAM_EVENTS.RESOURCE_PRELOAD);
       handleEvent({ name: GO_CAM_EVENTS.ON_CHECK_IFRAME_LOADED });
     });
   });

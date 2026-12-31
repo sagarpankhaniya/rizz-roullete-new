@@ -68,6 +68,7 @@ export class AgeVerificationService {
   private readonly frontendUrl: string;
   /** Go.cam age gate — only enforced in production (skipped for local/dev). */
   private readonly required: boolean;
+  private readonly verificationTypes: Array<'selfie' | 'scanId'>;
 
   constructor(
     config: ConfigService,
@@ -92,6 +93,10 @@ export class AgeVerificationService {
     ).replace(/\/$/, '');
     this.required =
       config.get<boolean>('verification.enforceCameraVerification') ?? false;
+    const configuredTypes =
+      config.get<Array<'selfie' | 'scanId'>>('goCam.verificationTypes') ?? [];
+    this.verificationTypes =
+      configuredTypes.length > 0 ? configuredTypes : ['selfie'];
     if (!this.required) {
       this.logger.warn(
         'Age verification disabled (ENFORCE_CAMERA_VERIFICATION=false or non-production NODE_ENV).',
@@ -165,7 +170,7 @@ export class AgeVerificationService {
         websiteHostname,
         paramList: {
           showDetectedAgeNumber: false,
-          verificationTypeList: ['selfie', 'scanId'],
+          verificationTypeList: this.verificationTypes,
         },
       },
       verificationVersion: AvsNodejsSdkV1.VERIFICATION_VERSION_IFRAME_V1,
@@ -185,7 +190,7 @@ export class AgeVerificationService {
         websiteHostname,
         paramList: {
           showDetectedAgeNumber: false,
-          verificationTypeList: ['selfie', 'scanId'],
+          verificationTypeList: this.verificationTypes,
         },
       },
       verificationVersion: AvsNodejsSdkV1.VERIFICATION_VERSION_STANDARD_V1,

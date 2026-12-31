@@ -38,7 +38,7 @@ import { updateMatchCountry, updateMatchPreference } from '../services/profile';
 import { CoinModule } from './CoinModule';
 import {
   verifyVideoFrame,
-  type GenderVerificationResponse,
+  verifyVideoFramesBatch,
 } from '../services/genderVerification';
 import {
   clearBootstrappedCameraRef,
@@ -54,6 +54,7 @@ import {
 import {
   createAgeSession,
   fetchAgeStatus,
+  preloadAgeVerificationSdk,
   runGoCamAgeVerification,
 } from '../services/ageVerification';
 import { clearToken } from '../utils/auth';
@@ -412,42 +413,19 @@ export function CallApp({
         throw new Error('Camera preview is unavailable.');
       }
 
-      const conclusive: GenderVerificationResponse[] = [];
-      let sawMultipleFaces = false;
-      let verificationPassed = false;
-      let accountBanned = false;
-      // Mobile cameras often need a beat after play() before frames are usable.
-      await new Promise((resolve) => window.setTimeout(resolve, 250));
-      for (let index = 0; index < 3; index += 1) {
-        const result = await verifyVideoFrame(video, {
-          waitForReady: index === 0,
-        });
-        sawMultipleFaces ||= Boolean(result.multipleFaces);
-        verificationPassed = result.verificationPassed;
-        accountBanned = result.accountBanned;
-        if (accountBanned) break;
-        if (
-          result.matchesProfile !== null &&
-          result.confidenceAccepted
-        ) {
-          conclusive.push(result);
-        }
-        if (index < 2) {
-          await new Promise((resolve) => window.setTimeout(resolve, 400));
-        }
-      }
+      const batch = await verifyVideoFramesBatch(video, { frameCount: 2 });
+      const {
+        verificationPassed,
+        accountBanned,
+        matchingFrames,
+        mismatchingFrames,
+        sawMultipleFaces,
+      } = batch;
 
       if (accountBanned) {
         markBanned();
         return;
       }
-
-      const matchingFrames = conclusive.filter(
-        (result) => result.matchesProfile,
-      ).length;
-      const mismatchingFrames = conclusive.filter(
-        (result) => result.matchesProfile === false,
-      ).length;
 
       if (verificationPassed && matchingFrames >= 2) {
         setGenderCheck({
@@ -1051,6 +1029,11 @@ export function CallApp({
       cancelled = true;
     };
   }, [ensurePreview, verifyProfileAndStart]);
+
+  // Warm Go.cam JS while gender AI runs so the age iframe loads faster on desktop.
+  useEffect(() => {
+    void preloadAgeVerificationSdk();
+  }, []);
 
   // Safety net: camera already live but UI stuck on the tap prompt (mobile race).
   useEffect(() => {

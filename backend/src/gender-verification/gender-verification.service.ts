@@ -27,6 +27,15 @@ export type GenderVerificationResult = AiGenderResponse & {
   accountBanned: boolean;
 };
 
+export type GenderVerificationBatchResult = {
+  frames: GenderVerificationResult[];
+  verificationPassed: boolean;
+  accountBanned: boolean;
+  matchingFrames: number;
+  mismatchingFrames: number;
+  sawMultipleFaces: boolean;
+};
+
 const BAN_REASON =
   'Account banned after gender verification mismatch.';
 
@@ -58,8 +67,22 @@ export class GenderVerificationService {
 
   async verify(
     userId: string,
-    _image: string,
+    image: string,
   ): Promise<GenderVerificationResult> {
+    const batch = await this.verifyBatch(userId, [image]);
+    const frame = batch.frames[0];
+    if (!frame) {
+      throw new ServiceUnavailableException(
+        'Gender verification did not return a result.',
+      );
+    }
+    return frame;
+  }
+
+  async verifyBatch(
+    userId: string,
+    images: string[],
+  ): Promise<GenderVerificationBatchResult> {
     const user = await this.usersService.findById(userId);
     if (!user) {
       throw new NotFoundException('User not found.');
@@ -77,7 +100,7 @@ export class GenderVerificationService {
     }
 
     if (!this.required) {
-      return {
+      const stub: GenderVerificationResult = {
         faceDetected: true,
         expectedGender: user.gender,
         matchesProfile: true,
@@ -85,15 +108,68 @@ export class GenderVerificationService {
         verificationPassed: true,
         accountBanned: false,
       };
+      return {
+        frames: [stub],
+        verificationPassed: true,
+        accountBanned: false,
+        matchingFrames: 1,
+        mismatchingFrames: 0,
+        sawMultipleFaces: false,
+      };
     }
 
+    const frames: GenderVerificationResult[] = [];
+    let verificationPassed = false;
+    let accountBanned = false;
+    let matchingFrames = 0;
+    let mismatchingFrames = 0;
+    let sawMultipleFaces = false;
+
+    const expectedGender = user.gender as BinaryGender;
+
+    for (const image of images) {
+      const frame = await this.inferFrame(expectedGender, userId, image);
+      frames.push(frame);
+      sawMultipleFaces ||= Boolean(frame.multipleFaces);
+      verificationPassed = frame.verificationPassed;
+      accountBanned = frame.accountBanned;
+      if (
+        frame.matchesProfile !== null &&
+        frame.confidenceAccepted
+      ) {
+        if (frame.matchesProfile) {
+          matchingFrames += 1;
+        } else {
+          mismatchingFrames += 1;
+        }
+      }
+      if (accountBanned || verificationPassed) {
+        break;
+      }
+    }
+
+    return {
+      frames,
+      verificationPassed,
+      accountBanned,
+      matchingFrames,
+      mismatchingFrames,
+      sawMultipleFaces,
+    };
+  }
+
+  private async inferFrame(
+    expectedGender: BinaryGender,
+    userId: string,
+    image: string,
+  ): Promise<GenderVerificationResult> {
     let response: Response;
     try {
       response = await fetch(`${this.aiServiceUrl}/verify-gender`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ image: _image }),
-        signal: AbortSignal.timeout(20_000),
+        body: JSON.stringify({ image }),
+        signal: AbortSignal.timeout(25_000),
       });
     } catch (error) {
       this.logger.error(
@@ -119,7 +195,7 @@ export class GenderVerificationService {
       result.faceDetected &&
       !result.multipleFaces &&
       (result.gender === 'male' || result.gender === 'female');
-    const matchesProfile = canCompare ? result.gender === user.gender : null;
+    const matchesProfile = canCompare ? result.gender === expectedGender : null;
     const confidenceAccepted =
       typeof result.confidence === 'number' &&
       result.confidence >= this.confidenceThreshold;
@@ -149,7 +225,7 @@ export class GenderVerificationService {
       ...(typeof result.confidence === 'number'
         ? { confidence: result.confidence }
         : {}),
-      expectedGender: user.gender,
+      expectedGender,
       matchesProfile,
       confidenceAccepted,
       verificationPassed,
