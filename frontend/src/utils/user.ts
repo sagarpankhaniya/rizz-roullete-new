@@ -31,7 +31,12 @@ export function setStoredUser(user: unknown) {
     id: u.id ?? prev?.id,
     email: u.email ?? prev?.email,
     firstName: u.firstName ?? prev?.firstName,
-    gender: u.gender ?? prev?.gender ?? null,
+    gender:
+      u.gender === 'male' || u.gender === 'female'
+        ? u.gender
+        : u.gender === null
+          ? null
+          : (prev?.gender ?? null),
     interestedIn: u.interestedIn ?? prev?.interestedIn ?? null,
     isSubscribed:
       typeof u.isSubscribed === 'boolean'

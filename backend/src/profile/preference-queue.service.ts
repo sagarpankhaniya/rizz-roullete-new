@@ -63,6 +63,12 @@ export class PreferenceQueueService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  async clearCachedPrefs(userId: string): Promise<void> {
+    await this.redis
+      .getClient()
+      .del(this.redis.key(RedisKeys.userPrefs(userId)));
+  }
+
   async enqueueMongoUpdate(
     userId: string,
     interestedIn: string,

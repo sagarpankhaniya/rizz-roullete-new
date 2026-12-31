@@ -6,6 +6,8 @@ import {
 } from '@nestjs/common';
 import { InvitesService } from '../invites/invites.service';
 import { UsersService } from '../users/users.service';
+import { GenderVerificationService } from '../gender-verification/gender-verification.service';
+import { PreferenceQueueService } from '../profile/preference-queue.service';
 import { UserDocument } from '../users/schemas/user.schema';
 import {
   CreatorInviteDocument,
@@ -17,6 +19,8 @@ export class AdminCreatorsService {
   constructor(
     private readonly invitesService: InvitesService,
     private readonly usersService: UsersService,
+    private readonly genderVerification: GenderVerificationService,
+    private readonly preferenceQueue: PreferenceQueueService,
   ) {}
 
   private toUserView(user: UserDocument) {
@@ -144,6 +148,10 @@ export class AdminCreatorsService {
     }
 
     await this.usersService.unbanUser(invite.usedByUserId);
+    await Promise.all([
+      this.genderVerification.resetVerificationState(invite.usedByUserId),
+      this.preferenceQueue.clearCachedPrefs(invite.usedByUserId),
+    ]);
     return this.getCreator(inviteId);
   }
 }

@@ -1,3 +1,5 @@
+import { openVerificationCamera } from './verificationCamera';
+
 /**
  * iOS Safari only grants getUserMedia reliably inside the same user-gesture
  * stack as a button tap. Login/register (and the mobile session-restore gate)
@@ -39,14 +41,7 @@ export async function bootstrapCameraFromUserGesture(): Promise<boolean> {
 
   try {
     bootStream?.getTracks().forEach((track) => track.stop());
-    bootStream = await navigator.mediaDevices.getUserMedia({
-      video: {
-        facingMode: { ideal: 'user' },
-        width: { ideal: 640 },
-        height: { ideal: 480 },
-      },
-      audio: false,
-    });
+    bootStream = await openVerificationCamera('user');
     return true;
   } catch {
     bootStream = null;

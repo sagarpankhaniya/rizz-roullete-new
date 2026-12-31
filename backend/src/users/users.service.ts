@@ -229,6 +229,7 @@ export class UsersService {
           banReason: reason,
           bannedAt: new Date(),
           gender: detectedGender,
+          lastDetectedGender: detectedGender,
         },
         { new: true },
       )
@@ -238,6 +239,18 @@ export class UsersService {
   }
 
   async unbanUser(userId: string): Promise<UserDocument> {
+    const existing = await this.findById(userId);
+    if (!existing) throw new NotFoundException('User not found');
+
+    const genderMismatchBan =
+      typeof existing.banReason === 'string' &&
+      /gender verification mismatch/i.test(existing.banReason);
+    const detected = existing.lastDetectedGender;
+    const shouldSyncGender =
+      genderMismatchBan &&
+      (detected === 'male' || detected === 'female') &&
+      existing.gender !== detected;
+
     const user = await this.userModel
       .findByIdAndUpdate(
         userId,
@@ -245,10 +258,12 @@ export class UsersService {
           isBanned: false,
           banReason: null,
           bannedAt: null,
+          lastDetectedGender: null,
           // Require a fresh Go.cam check after unban.
           ageVerified: false,
           ageVerifiedAt: null,
           ageVerificationSessionId: null,
+          ...(shouldSyncGender ? { gender: detected } : {}),
         },
         { new: true },
       )

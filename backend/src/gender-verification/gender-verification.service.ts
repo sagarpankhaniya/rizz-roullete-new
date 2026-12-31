@@ -128,15 +128,16 @@ export class GenderVerificationService {
     const isConfidentMismatch =
       matchesProfile === false && confidenceAccepted;
 
+    const detectedGender =
+      result.gender === 'male' || result.gender === 'female'
+        ? result.gender
+        : undefined;
+
     const { verificationPassed, accountBanned } =
       await this.recordFrameResult(userId, {
         isConfidentMatch,
         isConfidentMismatch,
-        detectedGender:
-          isConfidentMismatch &&
-          (result.gender === 'male' || result.gender === 'female')
-            ? result.gender
-            : undefined,
+        detectedGender,
       });
 
     return {
@@ -166,6 +167,16 @@ export class GenderVerificationService {
     return value === '1';
   }
 
+  /** After admin unban: drop counters so a fresh verification flow can start. */
+  async resetVerificationState(userId: string): Promise<void> {
+    const client = this.redis.getClient();
+    await client.del(
+      this.redis.key(`gender-verification:progress:${userId}`),
+      this.redis.key(`gender-verification:mismatch:${userId}`),
+      this.redis.key(`gender-verification:verified:${userId}`),
+    );
+  }
+
   private async recordFrameResult(
     userId: string,
     outcome: {
@@ -192,7 +203,10 @@ export class GenderVerificationService {
 
       if (mismatchCount >= 2) {
         await client.del(mismatchKey);
-        if (outcome.detectedGender) {
+        if (
+          outcome.detectedGender === 'male' ||
+          outcome.detectedGender === 'female'
+        ) {
           await this.usersService.banUserForGenderMismatch(
             userId,
             BAN_REASON,
@@ -204,7 +218,7 @@ export class GenderVerificationService {
         } else {
           await this.usersService.banUser(userId, BAN_REASON);
           this.logger.warn(
-            `Banned user ${userId} after gender verification mismatch`,
+            `Banned user ${userId} after gender verification mismatch (no detected gender to sync)`,
           );
         }
         return { verificationPassed: false, accountBanned: true };

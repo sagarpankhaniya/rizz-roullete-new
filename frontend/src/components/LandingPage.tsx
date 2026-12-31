@@ -3,6 +3,7 @@ import { useEffect, useState, type ChangeEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import { clearToken, setToken } from '../utils/auth';
+import { clearStoredUser } from '../utils/user';
 import { clearPendingCreator } from '../services/creators';
 import { apiUrl } from '../utils/api';
 import { authenticateWithGoogle } from '../services/googleAuth';
@@ -263,6 +264,7 @@ function SignupPanel({
         return;
       }
 
+      clearStoredUser();
       setToken(result.token);
       setGoogleIdToken(null);
       setGoogleProfile(null);
@@ -298,6 +300,7 @@ function SignupPanel({
     if (!result.success) {
       throw new Error(result.error || 'Registration failed');
     }
+    clearStoredUser();
     setToken(result.token);
     return result;
   }
@@ -328,6 +331,7 @@ function SignupPanel({
 
       const result = await res.json();
       if (result.success) {
+        clearStoredUser();
         setToken(result.token);
         onRegister?.(result.user, result.token);
       } else if (result.code === 'USER_BANNED') {

@@ -79,6 +79,10 @@ export class User {
   @Prop({ type: Date, default: null })
   bannedAt: Date | null;
 
+  /** Last camera-detected gender when banned for profile/camera mismatch. */
+  @Prop({ type: String, enum: ['male', 'female'], default: null })
+  lastDetectedGender: string | null;
+
   /** Set after successful Go.cam age verification (18+). */
   @Prop({ type: Boolean, default: false, index: true })
   ageVerified: boolean;

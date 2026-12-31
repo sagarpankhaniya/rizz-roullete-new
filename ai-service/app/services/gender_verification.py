@@ -56,6 +56,7 @@ class GenderVerificationService:
         return cls(analysis, gender_model)
 
     def verify(self, image: np.ndarray) -> GenderVerificationResult:
+        image = _downscale_for_detection(image, max_side=640)
         # Two detections are enough to distinguish the supported outcomes.
         faces = self._face_analysis.get(image, max_num=2)
         if not faces:
@@ -107,6 +108,16 @@ class GenderVerificationService:
         index = int(np.argmax(probabilities))
         gender = Gender.FEMALE if index == 0 else Gender.MALE
         return gender, round(float(probabilities[index]), 4)
+
+
+def _downscale_for_detection(image: np.ndarray, *, max_side: int) -> np.ndarray:
+    height, width = image.shape[:2]
+    longest = max(height, width)
+    if longest <= max_side:
+        return image
+    scale = max_side / longest
+    new_size = (int(width * scale), int(height * scale))
+    return cv2.resize(image, new_size, interpolation=cv2.INTER_AREA)
 
 
 def _as_probabilities(scores: np.ndarray) -> np.ndarray:

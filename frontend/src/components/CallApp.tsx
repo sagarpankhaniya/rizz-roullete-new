@@ -48,6 +48,10 @@ import {
   takeBootstrappedCamera,
 } from '../utils/cameraBootstrap';
 import {
+  constrainStreamForVerification,
+  openVerificationCamera,
+} from '../utils/verificationCamera';
+import {
   createAgeSession,
   fetchAgeStatus,
   runGoCamAgeVerification,
@@ -280,6 +284,7 @@ export function CallApp({
       if (previewStreamRef.current) {
         const track = previewStreamRef.current.getVideoTracks()[0];
         if (track && track.readyState === 'live') {
+          await constrainStreamForVerification(previewStreamRef.current);
           if (previewVideoRef.current) {
             const video = previewVideoRef.current;
             video.srcObject = previewStreamRef.current;
@@ -298,6 +303,7 @@ export function CallApp({
         const track = bootstrapped.getVideoTracks()[0];
         if (track && track.readyState === 'live') {
           previewStreamRef.current = bootstrapped;
+          await constrainStreamForVerification(bootstrapped);
           setPreviewFacing('user');
           setHasPreview(true);
           if (previewVideoRef.current) {
@@ -317,14 +323,7 @@ export function CallApp({
             'Camera API is unavailable in this browser. Open in Safari/Chrome over HTTPS.',
           );
         }
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: 'user' },
-            width: { ideal: 640 },
-            height: { ideal: 480 },
-          },
-          audio: false,
-        });
+        const stream = await openVerificationCamera('user');
         previewStreamRef.current = stream;
         setPreviewFacing('user');
         setHasPreview(true);
@@ -420,7 +419,9 @@ export function CallApp({
       // Mobile cameras often need a beat after play() before frames are usable.
       await new Promise((resolve) => window.setTimeout(resolve, 250));
       for (let index = 0; index < 3; index += 1) {
-        const result = await verifyVideoFrame(video);
+        const result = await verifyVideoFrame(video, {
+          waitForReady: index === 0,
+        });
         sawMultipleFaces ||= Boolean(result.multipleFaces);
         verificationPassed = result.verificationPassed;
         accountBanned = result.accountBanned;
@@ -990,11 +991,8 @@ export function CallApp({
     previewStreamRef.current?.getTracks().forEach((t) => t.stop());
     previewStreamRef.current = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: { exact: nextFacing },
-        },
-        audio: false,
+      const stream = await openVerificationCamera(nextFacing, {
+        exactFacing: true,
       });
       previewStreamRef.current = stream;
       setPreviewFacing(nextFacing);
@@ -1003,12 +1001,8 @@ export function CallApp({
         previewVideoRef.current.srcObject = stream;
       }
     } catch {
-      // Some devices reject `exact` — retry with ideal
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: nextFacing } },
-          audio: false,
-        });
+        const stream = await openVerificationCamera(nextFacing);
         previewStreamRef.current = stream;
         setPreviewFacing(nextFacing);
         setHasPreview(true);

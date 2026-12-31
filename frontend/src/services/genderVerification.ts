@@ -1,5 +1,6 @@
 import { apiUrl } from '../utils/api';
 import { authHeaders } from '../utils/auth';
+import { VERIFICATION_CAPTURE_MAX_WIDTH } from '../utils/verificationCamera';
 
 export type GenderVerificationResponse = {
   faceDetected: boolean;
@@ -85,7 +86,7 @@ async function waitForUsableFrame(video: HTMLVideoElement): Promise<void> {
 }
 
 function captureFrame(video: HTMLVideoElement): string {
-  const maxWidth = 640;
+  const maxWidth = VERIFICATION_CAPTURE_MAX_WIDTH;
   const scale = Math.min(1, maxWidth / video.videoWidth);
   const width = Math.max(1, Math.round(video.videoWidth * scale));
   const height = Math.max(1, Math.round(video.videoHeight * scale));
@@ -93,12 +94,14 @@ function captureFrame(video: HTMLVideoElement): string {
   canvas.width = width;
   canvas.height = height;
 
-  const context = canvas.getContext('2d');
+  const context = canvas.getContext('2d', { willReadFrequently: false });
   if (!context) {
     throw new Error('Unable to capture a camera frame.');
   }
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = 'low';
   context.drawImage(video, 0, 0, width, height);
-  return canvas.toDataURL('image/jpeg', 0.78);
+  return canvas.toDataURL('image/jpeg', 0.72);
 }
 
 export async function verifyVideoFrame(

@@ -6,12 +6,18 @@ import {
 } from '@nestjs/common';
 import { UsersService, ListUsersQuery } from '../users/users.service';
 import { UserDocument } from '../users/schemas/user.schema';
+import { GenderVerificationService } from '../gender-verification/gender-verification.service';
+import { PreferenceQueueService } from '../profile/preference-queue.service';
 
 type ListFilterQuery = Omit<ListUsersQuery, 'isVip' | 'role'>;
 
 @Injectable()
 export class AdminUsersService {
-  constructor(private readonly usersService: UsersService) {}
+  constructor(
+    private readonly usersService: UsersService,
+    private readonly genderVerification: GenderVerificationService,
+    private readonly preferenceQueue: PreferenceQueueService,
+  ) {}
 
   private toAdminUserView(user: UserDocument) {
     const timestamps = user as UserDocument & {
@@ -98,6 +104,10 @@ export class AdminUsersService {
     }
 
     const updated = await this.usersService.unbanUser(userId);
+    await Promise.all([
+      this.genderVerification.resetVerificationState(userId),
+      this.preferenceQueue.clearCachedPrefs(userId),
+    ]);
     return this.toAdminUserView(updated);
   }
 }
